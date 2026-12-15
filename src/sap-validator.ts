@@ -14,7 +14,7 @@
  */
 
 import { readState } from "./state";
-import type { SapBlock, SapValidationResult, SapDeviation, LoopState } from "./types";
+import type { SapBlock, SapValidationResult, SapDeviation } from "./types";
 
 /** SAP block 起始标记 */
 const SAP_BEGIN = "<<<LOOP_STATE>>>";

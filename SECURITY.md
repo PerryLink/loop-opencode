@@ -91,7 +91,7 @@ loop-opencode has a built-in **8-gate system** to protect agent behavior:
 | G2 | guard-g2.ts | 200 | Token 预算闸门 -- 阻断预算耗尽（>= 100%）的高成本操作 |
 | G3 | guard-g3.ts | 300 | 依赖安装安全闸门 -- 拦截含危险标志/管道的安装命令 |
 | G4 | guard-g4.ts | 400 | 危险操作闸门 -- L0-L4 多层危险命令拦截（rm -rf /、dd、fork bomb） |
-| G5 | guard-g5.ts | 500 | 文件操作闸门 -- 拦截超出项目根目录的文件写入 |
+| G5 | guard-g5.ts | 500 | 文件变更闸门 -- 单次变更文件数阈值 + 受保护路径拦截 |
 | G6 | guard-g6.ts | 600 | 完成声明闸门 -- 验证终止条件：P0 清零 + CR 达标 + 合约完成 |
 | GSG | gate-state-guard.ts | 700 | 门禁文件保护 -- 禁止 agent 修改 gate_state.json |
 | PB | guard-permission-block.ts | 800 | 权限变更拦截 -- 禁止 agent 修改 opencode.json 中的权限配置 |
@@ -109,19 +109,19 @@ loop-opencode has a built-in **8-gate system** to protect agent behavior:
 
 ### 3. Five-Layer Command Interception / 五层命令拦截
 
-G4 (Dangerous Ops Guard) implements a 5-level command classification:
+G4 (Dangerous Ops Guard) implements a 5-level command classification (guard-g4.ts):
 
 | Level | Pattern | Examples | Action |
 |-------|---------|----------|--------|
 | **L0** | Catastrophic | `rm -rf /`, `dd if=/dev/zero of=/dev/sda`, fork bombs | **Always block (hard)** |
-| **L1** | System Destructive | `chmod 777`, `mkfs.*`, `:(){ :\|:& };:` | Block in safe mode |
-| **L2** | File Destructive | `rm -rf` (non-root), `shred` | Block in safe mode, warn in auto |
-| **L3** | Network Dangerous | `curl \| bash`, `wget -O - \| sh` | Warn in all modes |
-| **L4** | Write Dangerous | `> /etc/*`, `>> ~/.ssh/*` | Block writes outside projectRoot |
+| **L1** | Irreversible | `chmod 777`, `docker rm -f`, `git reset --hard` | Block in safe/auto |
+| **L2** | High Impact | `git push --force`, `npm unpublish`, `gh repo delete` | Block in safe/auto |
+| **L3** | Escape | `chroot`, `nsenter`, `docker exec --privileged`, `mount --bind` | Always block (hard) |
+| **L4** | Path Protection | `> /etc/*`, `>> ~/.ssh/*`, `/proc/*` | Always block (hard) |
 
 ### 4. File System Safety / 文件系统安全
 
-- **Sandbox enforcement (G5)**: All file writes constrained within `projectRoot`; system paths (`/etc/`, `/usr/`, `/boot/`, `~/.ssh/`) hard-blocked
+- **File change guard (G5)**: limits the number of files changed per operation (safe=3, auto=8, unsafe=50) and hard-blocks protected paths (`state.json`, `gate_state.json`, `opencode.json`, `.claude/`). It is not an OS-level sandbox and does not itself confine all writes to `projectRoot`.
 - **Atomic writes**: `state.json` uses 4-step protocol (tmp → fsync → rename → fsync dir), ensuring no partial writes survive crashes
 - **Automatic backup**: `.loop-opencode/state.json.bak` created before every write; `.bak` auto-restore on corruption detection
 - **Gate state isolation**: `gate_state.json` write-protected by Gate State Guard; agent reads allowed, writes denied
@@ -236,7 +236,7 @@ In case of a confirmed security incident:
 
 - **Runtime**: Bun >= 1.0.0 (JavaScript runtime with built-in security: `--sandbox`, `--no-install`)
 - **Type system**: TypeScript 5.x (strict mode: `strict: true`, `noUncheckedIndexedAccess`, `noImplicitOverride`)
-- **File operations**: Node.js `fs` module (constrained to project root by G5 guard)
+- **File operations**: Node.js `fs` module (protected-path checks via G5 guard; no OS-level sandbox)
 - **Testing**: Bun test runner (built-in, no external test framework dependency)
 
 All dependencies are **dev dependencies only**. Runtime is single-binary (Bun compile), eliminating npm dependency chain attacks at runtime.

@@ -743,6 +743,8 @@ export interface PluginDecision {
   message?: string;
   /** 是否需要用户确认 */
   requireConfirmation?: boolean;
+  /** 需要写回 gate_state.json 的闸门记录（可选） */
+  gateUpdate?: Record<string, unknown>;
 }
 
 /** 工具执行前拦截结果（与 PluginDecision 兼容，用于 onPreToolUse 返回值） */

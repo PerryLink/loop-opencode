@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **Gate assembly**: G4 now resolves to the dangerous-operations guard, G5 to the
+  file-change guard; guard entry points normalize case and naming variants
+  (`Bash`/`bash`, `Write`/`write`, `Edit`/`edit`, `session.stop`/`stop_session`).
+- **No false completion**: `runLoop()` no longer self-advances phases/convergence or
+  declares completion without agent work; convergence now requires verification
+  evidence (phase contract + `10-verification.md` + `verification_pass_count >= 1`).
+- **Standalone binary init**: templates are embedded via Bun text imports, so
+  `--init` works without a `templates/` directory next to the binary.
+- **CLI**: `--goal` / `--goal=<text>` are supported; `--init` no longer auto-starts
+  the loop; `npm run typecheck` passes.
+
+### Changed
+
+- README/SECURITY clarify that this is a v0.1.0 prototype whose main loop is not yet
+  connected to an OpenCode session, and list the actual gate implementations.
+
+---
+
 ## [v0.1.0] - 2026-06-13
 
 ### Added

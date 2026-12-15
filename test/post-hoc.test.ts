@@ -87,7 +87,7 @@ describe("post-hoc 模块加载", () => {
   });
 
   test("getAuditSummary 在无发现时返回'无异常发现'（不含 git 目录）", async () => {
-    const { runPostHocAudit, getAuditSummary } = await import("../src/post-hoc");
+    const { getAuditSummary } = await import("../src/post-hoc");
     // 验证函数可调用且不抛出
     const summary = getAuditSummary(".");
     expect(typeof summary).toBe("string");

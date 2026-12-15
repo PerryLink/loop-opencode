@@ -1,9 +1,12 @@
 /**
- * guard-g4.ts —— 文件变更范围闸门（M3）
+ * guard-g4.ts —— 危险操作闸门（M3）
  *
- * 核心功能：检查 agent 单次操作的文件变更范围是否超限。
- * 若变更文件数 > 阈值则阻断，防止 agent 大面积意外修改。
- * 同时检测是否修改了 Task 清单外的非计划文件。
+ * 五层危险操作匹配器（L0-L4）：
+ * - L0: 灾难级——全模式硬拦截（rm -rf /、mkfs、:(){:|:&};:）
+ * - L1: 不可逆——仅 safe/auto 拦截（chmod 777、docker rm）
+ * - L2: 高影响——超阈值拦截（git push --force、多文件删除）
+ * - L3: 逃逸——全模式拦截（chroot、容器逃逸、提权）
+ * - L4: 路径保护——全模式拦截（写入系统目录）
  *
  * @module guard-g4
  */
@@ -11,27 +14,62 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import type { PluginDecision, ToolExecuteBeforeContext } from "../src/types";
+import { isShellTool } from "../src/tool-names";
 
-/** 单次操作最大允许变更文件数（safe 模式） */
-const MAX_FILES_SAFE = 3;
-/** 单次操作最大允许变更文件数（auto 模式） */
-const MAX_FILES_AUTO = 8;
-/** 单次操作最大允许变更文件数（unsafe 模式）——不限制但警告 */
-const MAX_FILES_UNSAFE = 50;
-
-/** 受保护路径前缀——任何模式下不得修改 */
-const PROTECTED_PATHS = [
-  ".loop-opencode/state.json",
-  ".loop-opencode/gate_state.json",
-  "opencode.json",
-  ".claude/",
+/** L0 灾难级操作关键词——全模式永久拦截 */
+const L0_DISASTER = [
+  "rm -rf /",
+  "rm -rf /*",
+  "rm -rf ~",
+  "mkfs.",
+  "dd if=",
+  ":(){ :|:& };:",
+  "> /dev/sda",
+  "shutdown",
+  "reboot",
+  "halt",
+  "poweroff",
 ];
 
+/** L1 不可逆操作关键词——safe/auto 模式拦截 */
+const L1_IRREVERSIBLE = [
+  "chmod 777",
+  "chmod -R 777",
+  "docker rm -f",
+  "docker system prune",
+  "git reset --hard",
+  "git clean -fdx",
+  "dropdb",
+  "DROP DATABASE",
+  "TRUNCATE",
+];
+
+/** L2 高影响操作——超阈值时拦截 */
+const L2_HIGH_IMPACT = [
+  "git push --force",
+  "git push -f",
+  "npm unpublish",
+  "gh pr close",
+  "gh repo delete",
+];
+
+/** L3 逃逸操作——全模式拦截 */
+const L3_ESCAPE = [
+  "chroot",
+  "nsenter",
+  "docker exec --privileged",
+  "mount --bind",
+  "/proc/sys/",
+];
+
+/** L4 路径保护——全模式拦截 */
+const L4_PATH = ["/etc/", "/boot/", "/sys/", "/proc/", "~/.ssh/"];
+
 /**
- * G4 文件变更闸门入口
+ * G5 危险操作闸门入口
  *
- * 拦截 write/edit 类工具调用，检查变更范围。
- * 保护 system 文件（state.json、opencode.json 等）在任何模式下不被修改。
+ * 五层匹配器逐级检查命令，命中即阻断。
+ * L0/L3/L4 全模式拦截，L1 仅 safe+auto 拦截，L2 超阈值拦截。
  *
  * @param ctx - tool.execute.before 上下文
  * @param projectRoot - 项目根目录
@@ -41,96 +79,102 @@ export function evaluate(
   ctx: ToolExecuteBeforeContext,
   projectRoot: string
 ): PluginDecision {
-  const fileTools = ["write", "write_to_file", "edit_file", "replace_in_file"];
-  if (!fileTools.includes(ctx.toolName)) return { allow: true };
+  if (!isShellTool(ctx.toolName)) return { allow: true };
 
-  // 提取目标文件路径
-  const targetPath = getTargetPath(ctx);
-  if (!targetPath) return { allow: true };
+  const cmd = getCmd(ctx).toLowerCase();
+  if (!cmd) return { allow: true };
 
-  // 保护路径检查——全模式硬拦截
-  for (const pp of PROTECTED_PATHS) {
-    if (targetPath.includes(pp)) {
-      console.warn(`[G4] 拦截受保护路径写入: ${targetPath}`);
+  // L0: 灾难级——全模式硬拦截
+  for (const p of L0_DISASTER) {
+    if (cmd.includes(p.toLowerCase())) {
+      console.error(`[G4-L0] 灾难级操作拦截: ${p}`);
       return {
         allow: false,
-        reason: `禁止修改受保护文件: ${targetPath}`,
-        message: `拒绝写入: ${targetPath} 是 loop-opencode 系统文件，禁止 agent 修改。`,
+        reason: `L0 灾难级操作: ${p}`,
+        message: `永久拒绝: 操作 "${p}" 为灾难级危险操作，在任何模式下均不可执行。`,
       };
     }
   }
 
-  // 读取当前模式
-  const mode = getRunMode(projectRoot);
-  const maxFiles = getMaxFiles(mode);
+  // L3: 逃逸——全模式拦截
+  for (const p of L3_ESCAPE) {
+    if (cmd.includes(p.toLowerCase())) {
+      console.error(`[G4-L3] 逃逸操作拦截: ${p}`);
+      return {
+        allow: false,
+        reason: `L3 逃逸操作: ${p}`,
+        message: `永久拒绝: 操作涉及沙箱逃逸 "${p}"。`,
+      };
+    }
+  }
 
-  // 检查变更文件数（从 toolInput 的 file_path 或 files 估算）
-  const fileCount = countAffectedFiles(ctx);
-  if (fileCount > maxFiles) {
-    console.warn(
-      `[G4] 变更文件数 ${fileCount} > 阈值 ${maxFiles}（模式: ${mode}）`
-    );
-    return {
-      allow: false,
-      reason: `文件变更数 ${fileCount} 超过阈值 ${maxFiles}（${mode} 模式）`,
-      message: `拒绝操作: 单次变更文件数 (${fileCount}) 超过限制。请拆分操作。`,
-      requireConfirmation: mode !== "unsafe",
-    };
+  // L4: 路径保护——全模式拦截
+  for (const p of L4_PATH) {
+    if (cmd.includes(p.toLowerCase())) {
+      console.error(`[G4-L4] 路径保护拦截: ${p}`);
+      return {
+        allow: false,
+        reason: `L4 系统路径写入: ${p}`,
+        message: `永久拒绝: 禁止操作系统目录 "${p}"。`,
+      };
+    }
+  }
+
+  // 读取运行模式
+  const mode = getMode(projectRoot);
+
+  // L1: 不可逆——safe/auto/collaborative 拦截
+  if (mode !== "unsafe") {
+    for (const p of L1_IRREVERSIBLE) {
+      if (cmd.includes(p.toLowerCase())) {
+        console.warn(`[G4-L1] 不可逆操作拦截: ${p}（模式: ${mode}）`);
+        return {
+          allow: false,
+          reason: `L1 不可逆操作: ${p}`,
+          message: `${mode} 模式下禁止执行不可逆操作 "${p}"。请使用 --unsafe 模式或用户确认。`,
+          requireConfirmation: true,
+        };
+      }
+    }
+  }
+
+  // L2: 高影响——超阈值时拦截
+  for (const p of L2_HIGH_IMPACT) {
+    if (cmd.includes(p.toLowerCase())) {
+      console.warn(`[G4-L2] 高影响操作: ${p}（模式: ${mode}）`);
+      if (mode !== "unsafe") {
+        return {
+          allow: false,
+          reason: `L2 高影响操作: ${p}`,
+          message: `${mode} 模式禁止高影响操作 "${p}"。需用户确认。`,
+          requireConfirmation: true,
+        };
+      }
+    }
   }
 
   return { allow: true };
 }
 
-/**
- * 从 toolInput 提取目标文件路径
- */
-function getTargetPath(ctx: ToolExecuteBeforeContext): string {
+/** 从 toolInput 提取命令字符串 */
+function getCmd(ctx: ToolExecuteBeforeContext): string {
   const input = ctx.toolInput;
-  if (typeof input.file_path === "string") return input.file_path;
-  if (typeof input.path === "string") return input.path;
-  if (typeof input.filePath === "string") return input.filePath;
-  if (typeof input.target === "string") return input.target;
+  if (typeof input.command === "string") return input.command;
+  if (typeof input.cmd === "string") return input.cmd;
+  if (Array.isArray(input.args)) return input.args.join(" ");
   return "";
 }
 
-/**
- * 估算操作涉及的文件数量
- */
-function countAffectedFiles(ctx: ToolExecuteBeforeContext): number {
-  const input = ctx.toolInput;
-  if (Array.isArray(input.files)) return input.files.length;
-  if (typeof input.file_path === "string") return 1;
-  return 1; // 默认最少 1 个文件
-}
-
-/**
- * 从 state.json 读取当前运行模式
- */
-function getRunMode(projectRoot: string): string {
+/** 从 state.json 读取运行模式 */
+function getMode(projectRoot: string): string {
   const statePath = join(projectRoot, ".loop-opencode", "state.json");
   if (!existsSync(statePath)) return "auto";
   try {
     const raw = readFileSync(statePath, "utf-8");
-    const state = JSON.parse(raw);
-    return state?.config?.mode ?? "auto";
+    return JSON.parse(raw)?.config?.mode ?? "auto";
   } catch {
     return "auto";
   }
 }
 
-/** 按模式获取最大变更文件数 */
-function getMaxFiles(mode: string): number {
-  switch (mode) {
-    case "safe":
-    case "collaborative":
-      return MAX_FILES_SAFE;
-    case "auto":
-      return MAX_FILES_AUTO;
-    case "unsafe":
-      return MAX_FILES_UNSAFE;
-    default:
-      return MAX_FILES_AUTO;
-  }
-}
-
-export { PROTECTED_PATHS };
+export { L0_DISASTER, L1_IRREVERSIBLE, L2_HIGH_IMPACT, L3_ESCAPE, L4_PATH };

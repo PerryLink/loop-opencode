@@ -12,7 +12,6 @@
  */
 
 import { readState, writeState } from "./state";
-import type { LoopState, PhaseEnum } from "./types";
 import { PHASE_BUDGET_PRESETS } from "./types";
 
 /**

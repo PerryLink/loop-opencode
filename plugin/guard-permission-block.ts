@@ -20,6 +20,7 @@
  */
 
 import type { ToolExecuteBeforeContext, ToolExecuteBeforeResult, PluginDecision } from "../src/types";
+import { isWriteTool, normalizeToolName } from "../src/tool-names";
 
 // ═══════════════════════════════════════════
 // 常量
@@ -73,8 +74,8 @@ export async function onPreToolUse(
 ): Promise<ToolExecuteBeforeResult> {
   const { toolName, toolInput, sessionId } = ctx;
 
-  // 仅处理 Write 和 Edit 工具
-  if (toolName !== "Write" && toolName !== "Edit") {
+  // 仅处理写入/编辑类工具
+  if (!isWriteTool(toolName)) {
     return { allow: true };
   }
 
@@ -148,13 +149,8 @@ function extractFilePath(
   toolName: string,
   input: Record<string, unknown>
 ): string | null {
-  if (toolName === "Write") {
-    return typeof input.file_path === "string" ? input.file_path : null;
-  }
-  if (toolName === "Edit") {
-    return typeof input.file_path === "string" ? input.file_path : null;
-  }
-  return null;
+  if (!isWriteTool(toolName)) return null;
+  return typeof input.file_path === "string" ? input.file_path : null;
 }
 
 /**
@@ -195,8 +191,9 @@ function analyzeContent(
   input: Record<string, unknown>,
   _filePath: string
 ): BlockReason | null {
+  const normalized = normalizeToolName(toolName);
   // Write 工具 —— 整个文件覆盖，始终拦截
-  if (toolName === "Write") {
+  if (normalized === "write" || normalized === "writetofile") {
     const content = typeof input.content === "string" ? input.content : "";
     if (content.includes("allowed_tools") || content.includes("command_permissions")) {
       return {
@@ -313,8 +310,8 @@ export function evaluate(
 ): PluginDecision {
   const { toolName, toolInput } = ctx;
 
-  // 仅处理 Write 和 Edit 工具
-  if (toolName !== "Write" && toolName !== "Edit") {
+  // 仅处理写入/编辑类工具
+  if (!isWriteTool(toolName)) {
     return { allow: true };
   }
 

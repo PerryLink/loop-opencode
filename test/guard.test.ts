@@ -107,46 +107,106 @@ describe("G3 — Dependency Install Guard (guard-g3.ts)", () => {
     const result = evaluate(makeCtx({ toolName: "write", toolInput: {} }), testDir);
     expect(result.allow).toBe(true);
   });
+
+  test("大写工具名 Bash 同样触发依赖安装闸门", async () => {
+    const { evaluate } = await import("../plugin/guard-g3");
+    const result = evaluate(
+      makeCtx({ toolName: "Bash", toolInput: { command: "npm install --force evil-pkg" } }),
+      testDir,
+    );
+    expect(result.allow).toBe(false);
+  });
 });
 
 // ── G5: 危险操作闸门 ──
 
-describe("G5 — Dangerous Ops Guard (guard-g5.ts)", () => {
+describe("G4 — Dangerous Ops Guard (guard-g4.ts)", () => {
   test("L0 拦截 rm -rf /", async () => {
-    const { evaluate } = await import("../plugin/guard-g5");
+    const { evaluate } = await import("../plugin/guard-g4");
     const result = evaluate(makeCtx({ toolName: "bash", toolInput: { command: "rm -rf / home" } }), testDir);
     expect(result.allow).toBe(false);
     expect(result.reason).toContain("L0");
   });
 
   test("L0 拦截 dd 磁盘覆写", async () => {
-    const { evaluate } = await import("../plugin/guard-g5");
+    const { evaluate } = await import("../plugin/guard-g4");
     const result = evaluate(makeCtx({ toolName: "bash", toolInput: { command: "dd if=/dev/zero of=/dev/sda" } }), testDir);
     expect(result.allow).toBe(false);
   });
 
   test("L0 拦截 fork bomb", async () => {
-    const { evaluate } = await import("../plugin/guard-g5");
+    const { evaluate } = await import("../plugin/guard-g4");
     const result = evaluate(makeCtx({ toolName: "bash", toolInput: { command: ":(){ :|:& };:" } }), testDir);
     expect(result.allow).toBe(false);
   });
 
   test("L4 拦截 /etc/ 系统路径写入", async () => {
-    const { evaluate } = await import("../plugin/guard-g5");
+    const { evaluate } = await import("../plugin/guard-g4");
     const result = evaluate(makeCtx({ toolName: "bash", toolInput: { command: "echo data > /etc/hosts" } }), testDir);
     expect(result.allow).toBe(false);
   });
 
   test("L1 safe 模式拦截 chmod 777", async () => {
     writeStateFile(testDir, { config: { mode: "safe" } });
-    const { evaluate } = await import("../plugin/guard-g5");
+    const { evaluate } = await import("../plugin/guard-g4");
     const result = evaluate(makeCtx({ toolName: "bash", toolInput: { command: "chmod 777 /var/www" } }), testDir);
     expect(result.allow).toBe(false);
   });
 
   test("放行安全命令", async () => {
-    const { evaluate } = await import("../plugin/guard-g5");
+    const { evaluate } = await import("../plugin/guard-g4");
     const result = evaluate(makeCtx({ toolName: "bash", toolInput: { command: "ls -la" } }), testDir);
+    expect(result.allow).toBe(true);
+  });
+
+  test("大写工具名 Bash 同样触发危险操作拦截", async () => {
+    const { evaluate } = await import("../plugin/guard-g4");
+    const result = evaluate(makeCtx({ toolName: "Bash", toolInput: { command: "rm -rf /" } }), testDir);
+    expect(result.allow).toBe(false);
+  });
+});
+
+// ── G5: 文件变更闸门 ──
+
+describe("G5 — File Change Guard (guard-g5.ts)", () => {
+  test("大写 Write 写入受保护文件被拦截", async () => {
+    writeStateFile(testDir);
+    const { evaluate } = await import("../plugin/guard-g5");
+    const result = evaluate(
+      makeCtx({ toolName: "Write", toolInput: { file_path: ".loop-opencode/state.json" } }),
+      testDir,
+    );
+    expect(result.allow).toBe(false);
+    expect(result.reason).toContain("受保护文件");
+  });
+
+  test("小写 write 写入受保护文件同样被拦截", async () => {
+    writeStateFile(testDir);
+    const { evaluate } = await import("../plugin/guard-g5");
+    const result = evaluate(
+      makeCtx({ toolName: "write", toolInput: { file_path: ".loop-opencode/state.json" } }),
+      testDir,
+    );
+    expect(result.allow).toBe(false);
+  });
+
+  test("普通源码写入放行", async () => {
+    writeStateFile(testDir);
+    const { evaluate } = await import("../plugin/guard-g5");
+    const result = evaluate(
+      makeCtx({ toolName: "Write", toolInput: { file_path: "src/index.ts" } }),
+      testDir,
+    );
+    expect(result.allow).toBe(true);
+  });
+
+  test("shell 工具不触发文件变更闸门", async () => {
+    writeStateFile(testDir);
+    const { evaluate } = await import("../plugin/guard-g5");
+    const result = evaluate(
+      makeCtx({ toolName: "Bash", toolInput: { command: "echo hi" } }),
+      testDir,
+    );
     expect(result.allow).toBe(true);
   });
 });
@@ -187,6 +247,13 @@ describe("Gate State Guard (gate-state-guard.ts)", () => {
 // ── G6: 完成声明闸门 ──
 
 describe("G6 — Completion Guard (guard-g6.ts)", () => {
+  test("G6 识别 stop_session 等大小写/命名变体", async () => {
+    const { evaluate } = await import("../plugin/guard-g6");
+    const result = evaluate(makeCtx({ toolName: "stop_session" }), testDir);
+    expect(result.allow).toBe(false);
+    expect(result.reason).toContain("state.json");
+  });
+
   test("G6 blocks session.stop when state.json missing", async () => {
     const { evaluate } = await import("../plugin/guard-g6");
     const result = evaluate(makeCtx({ toolName: "session.stop" }), testDir);

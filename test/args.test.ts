@@ -89,6 +89,22 @@ describe("parseArgs — 解析 CLI 参数", () => {
     expect(result.skipTesting).toBe(true);
   });
 
+  test("--goal 作为目标描述（与位置参数等价）", () => {
+    const result = parseArgs(argv("--goal", "实现一个天气 CLI", "--safe"));
+    expect(result.userRequest).toBe("实现一个天气 CLI");
+    expect(result.mode).toBe("safe");
+  });
+
+  test("--goal=... 形式同样被支持", () => {
+    const result = parseArgs(argv("--goal=实现一个 REST API"));
+    expect(result.userRequest).toBe("实现一个 REST API");
+  });
+
+  test("--goal 缺少参数时不产生未知选项警告且 userRequest 为空", () => {
+    const result = parseArgs(argv("--goal"));
+    expect(result.userRequest).toBe("");
+  });
+
   test("--max-cycles 设置最大 cycle 数", () => {
     const result = parseArgs(argv("--max-cycles", "10", "需求"));
     expect(result.maxCycles).toBe(10);

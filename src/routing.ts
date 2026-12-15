@@ -12,7 +12,6 @@
 
 import type {
   LoopState,
-  Issue,
   RouteTarget,
   Severity,
   PhaseEnum,
@@ -43,7 +42,7 @@ export interface RouteResult {
  * @param state - 当前 LoopState
  * @returns 路由结果
  */
-export function route(projectRoot: string, state: LoopState): RouteResult {
+export function route(_projectRoot: string, state: LoopState): RouteResult {
   const activeIssues = [
     ...state.issues.active.p0,
     ...state.issues.active.p1,

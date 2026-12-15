@@ -10,9 +10,8 @@
  * @module guard-g3
  */
 
-import { readFileSync, existsSync } from "node:fs";
-import { join } from "node:path";
 import type { PluginDecision, ToolExecuteBeforeContext } from "../src/types";
+import { isShellTool } from "../src/tool-names";
 
 /** 可信注册源白名单 */
 const REGISTRY_WHITELIST = [
@@ -42,11 +41,10 @@ const SUSPICIOUS_PATTERNS = ["curl", "wget", "| sh", "| bash", "eval", "$("];
  */
 export function evaluate(
   ctx: ToolExecuteBeforeContext,
-  projectRoot: string
+  _projectRoot: string
 ): PluginDecision {
   // 仅检查 shell 执行类工具
-  const shellTools = ["execute_command", "bash", "run_shell_command", "shell"];
-  if (!shellTools.includes(ctx.toolName)) {
+  if (!isShellTool(ctx.toolName)) {
     return { allow: true };
   }
 

@@ -4,7 +4,7 @@
  * 测试 src/budget.ts 的预算注入、消耗追踪、耗尽判定和暂停/恢复机制。
  */
 
-import { describe, test, expect, beforeEach } from "bun:test";
+import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -28,6 +28,8 @@ beforeEach(async () => {
 function cleanup() {
   try { rmSync(testDir, { recursive: true, force: true }); } catch {}
 }
+
+afterEach(() => cleanup());
 
 // ═══════════════════════════════════════════
 // 测试：预算初始化

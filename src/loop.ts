@@ -1,8 +1,8 @@
 /**
  * loop.ts —— 主循环驱动模块（M2）
  *
- * 核心流程：spawn agent → 等待 agent 完成 → 评估结果 → 路由决策 → 重复
- * 读取 .loop-opencode/state.json 文件状态机，驱动整个闭环开发工作流。
+ * 原型状态：读取 .loop-opencode/state.json，输出当前 phase 指令并检查终止条件。
+ * 尚未实现“spawn OpenCode 会话 / 等待 agent 更新 state.json / 自动路由”。
  *
  * @module loop
  */
@@ -10,7 +10,6 @@
 import type { LoopState } from "./types";
 import { readState, writeState } from "./state";
 import { shouldTerminate } from "./terminate";
-import { route } from "./routing";
 
 /** 主循环上下文——承载所有运行时状态 */
 export interface LoopContext {
@@ -66,10 +65,9 @@ export function startLoop(projectRoot: string): LoopContext {
 /**
  * 执行单个循环轮次
  *
- * 每个 cycle 包含三个步骤：
- * 1. 派发 agent——输出指令让 agent 执行当前 phase
- * 2. 等待——agent 执行完毕并更新 state.json
- * 3. 评估——路由决策，确定下一 phase
+ * 当前原型只做“输出当前 phase 指令 + 评估终止条件”：
+ * 本版本尚未接入 OpenCode 会话，也没有等待 agent 完成并更新 state.json 的机制，
+ * 因此不会自动推进 phase/cycle/convergence_counter，也不会在无产出证据时宣告完成。
  *
  * @param ctx - 循环上下文
  * @returns 更新后的循环上下文
@@ -114,22 +112,13 @@ export function executeCycle(ctx: LoopContext): LoopContext {
     return ctx;
   }
 
-  // 步骤 3：路由决策
-  const routeResult = route(ctx.projectRoot, ctx.state);
-  if (routeResult.nextPhase !== currentPhase) {
-    console.log(
-      `[loop] 路由: ${currentPhase} → ${routeResult.nextPhase} (理由: ${routeResult.reason})`
-    );
-    ctx.state.progress.phase = routeResult.nextPhase;
-    ctx.state.progress.phase_transitions.push({
-      from: currentPhase,
-      to: routeResult.nextPhase,
-      at: new Date().toISOString(),
-      reason: routeResult.reason,
-    });
-    ctx.state.progress.cycle += 1;
-    writeState(ctx.projectRoot, ctx.state);
-  }
+  // 步骤 3：原型模式——只输出指令，不自动路由/推进。
+  // 完整 agent 集成（调用 OpenCode CLI、等待 agent 更新 state.json、再路由）
+  // 尚未实现，详见 README 的“原型状态”说明。
+  console.log(
+    "[loop] 原型模式：未接入 OpenCode 会话，不自动推进 phase；" +
+      "请让 agent 完成当前 phase 并按 AGENTS.md 更新 .loop-opencode/state.json。"
+  );
 
   // 步骤 4：输出当前 phase 的指令提示
   logPhaseInstruction(ctx);
@@ -138,7 +127,7 @@ export function executeCycle(ctx: LoopContext): LoopContext {
 }
 
 /**
- * 运行完整主循环（阻塞直到终止）
+ * 运行主循环入口（原型模式：输出一次当前 phase 指令后返回）
  *
  * @param projectRoot - 项目根目录
  */
@@ -146,14 +135,12 @@ export function runLoop(projectRoot: string): void {
   const ctx = startLoop(projectRoot);
   if (!ctx.running) return;
 
-  // 持续循环直到终止
-  while (ctx.running) {
-    executeCycle(ctx);
-    // 若仍未终止，输出下一轮指令
-    if (ctx.running) {
-      console.log("[loop] 等待 agent 执行下一轮...");
-    }
-  }
+  // 单次输出当前 phase 指令后返回；不进入 while 自转循环。
+  // agent 集成完成前，调用方/用户需要显式重复调用以继续下一轮。
+  executeCycle(ctx);
+  console.log(
+    "[loop] 本轮已输出当前 phase 指令（原型模式，未等待 agent）。"
+  );
 
   // 输出最终状态
   console.log(

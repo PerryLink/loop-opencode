@@ -12,7 +12,7 @@
  */
 
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import * as os from "node:os";
 
@@ -225,9 +225,15 @@ describe("executeCycle", () => {
     expect(result.state).toBeDefined();
   });
 
-  test("终止条件convergence_reached时标记complete", async () => {
+  test("CR 达标但缺少验证证据时不应自动标记 complete", async () => {
     createStateFile(testDir, {
-      progress: { phase: "part_2_8", cycle: 3, convergence_counter: 3, phase_transitions: [] },
+      progress: {
+        phase: "part_2_8",
+        cycle: 3,
+        convergence_counter: 3,
+        verification_pass_count: 0,
+        phase_transitions: [],
+      },
       termination: {
         status: "active",
         exit_reason: null,
@@ -238,22 +244,46 @@ describe("executeCycle", () => {
     });
     const { startLoop, executeCycle } = await import("../src/loop");
     const ctx = startLoop(testDir);
-    if (ctx.running) {
-      const result = executeCycle(ctx);
-      expect(result).toBeDefined();
-    }
+    expect(ctx.running).toBe(true);
+    const result = executeCycle(ctx);
+    expect(result.state.termination.status).toBe("active");
+    expect(result.running).toBe(true);
   });
 
-  test("终止条件convergence_fast_path时标记complete", async () => {
+  test("有验证产物与合约证据时标记 complete (convergence_fast_path)", async () => {
+    writeFileSync(
+      join(testDir, ".loop-opencode", "artifacts", "10-verification.md"),
+      "# verification evidence\n",
+    );
     createStateFile(testDir, {
-      progress: { phase: "part_2_7", cycle: 2, convergence_counter: 5, phase_transitions: [] },
+      progress: {
+        phase: "part_2_8",
+        cycle: 2,
+        convergence_counter: 5,
+        verification_pass_count: 1,
+        phase_transitions: [],
+      },
+      phase_contracts: {
+        part_2_8: { completed: true, retry_count: 0 },
+      },
     });
     const { startLoop, executeCycle } = await import("../src/loop");
     const ctx = startLoop(testDir);
-    if (ctx.running) {
-      const result = executeCycle(ctx);
-      expect(result).toBeDefined();
-    }
+    expect(ctx.running).toBe(true);
+    const result = executeCycle(ctx);
+    expect(result.state.termination.status).toBe("complete");
+    expect(result.state.termination.exit_reason).toBe("convergence_fast_path");
+  });
+
+  test("原型模式不会在没有 agent 更新的情况下自动推进 phase 或收敛计数", async () => {
+    createStateFile(testDir);
+    const { startLoop, executeCycle } = await import("../src/loop");
+    const ctx = startLoop(testDir);
+    for (let i = 0; i < 3; i++) executeCycle(ctx);
+    expect(ctx.state.progress.phase).toBe("init");
+    expect(ctx.state.progress.cycle).toBe(0);
+    expect(ctx.state.progress.convergence_counter).toBe(0);
+    expect(ctx.state.termination.status).toBe("active");
   });
 });
 

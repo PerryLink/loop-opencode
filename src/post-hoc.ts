@@ -13,10 +13,10 @@
  * @module post-hoc
  */
 
-import { readFileSync, existsSync, appendFileSync } from "node:fs";
+import { existsSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { execSync } from "node:child_process";
-import type { PostHocFinding, LoopState } from "./types";
+import type { PostHocFinding } from "./types";
 import { readState, writeState } from "./state";
 
 /** 审计日志文件路径 */

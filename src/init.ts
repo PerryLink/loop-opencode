@@ -17,6 +17,7 @@
 import { existsSync, mkdirSync, writeFileSync, copyFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import type { GateState } from "./types";
+import { EMBEDDED_TEMPLATES } from "./templates";
 
 /** 运行时目录名 */
 const RT = ".loop-opencode";
@@ -57,7 +58,18 @@ export function initProject(projectRoot: string, force: boolean): void {
   mkdirSync(join(rd, "artifacts"), { recursive: true });
 
   // ---- 步骤 3: 复制模板 state.json ----
-  copytmpl(projectRoot, "state.json", join(rd, "state.json"), "state.json");
+  const stateCopied = copytmpl(
+    projectRoot,
+    "state.json",
+    join(rd, "state.json"),
+    "state.json"
+  );
+  if (!stateCopied) {
+    console.error(
+      "[init] 错误: 无法找到或写入 state.json 模板，初始化中止。"
+    );
+    process.exit(1);
+  }
 
   // ---- 步骤 4: 复制 AGENTS.md → CLAUDE.md（Claude Code 入口） ----
   copytmpl(projectRoot, "AGENTS.md", join(projectRoot, "CLAUDE.md"), "CLAUDE.md");
@@ -105,7 +117,7 @@ function copytmpl(
   name: string,
   dest: string,
   label: string
-): void {
+): boolean {
   const candidates = [
     join(root, "templates", name),
     join(dirname(Bun.main), "templates", name),
@@ -115,11 +127,20 @@ function copytmpl(
     if (existsSync(src)) {
       copyFileSync(src, dest);
       console.log(`[init] 复制 ${label}`);
-      return;
+      return true;
     }
   }
 
+  // 编译后的单二进制不携带 templates/ 目录：回退到编译时内嵌的文本
+  const embedded = EMBEDDED_TEMPLATES[name];
+  if (embedded !== undefined) {
+    writeFileSync(dest, embedded, "utf-8");
+    console.log(`[init] 写入内嵌模板 ${label}`);
+    return true;
+  }
+
   console.warn(`[init] 警告: 模板文件 ${name} 未找到，跳过 ${label}。`);
+  return false;
 }
 
 /**

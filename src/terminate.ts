@@ -8,10 +8,10 @@
  * @module terminate
  */
 
-import { readState, getStatePath } from "./state";
+import { readState } from "./state";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { LoopState, TerminationResult, TerminationReason } from "./types";
+import type { LoopState, TerminationResult } from "./types";
 
 /**
  * 检查所有 6 个终止条件
@@ -39,7 +39,7 @@ export function shouldTerminate(projectRoot: string): TerminationResult {
   }
 
   // ---- 条件 1: 收敛快速路径 ----
-  const fastPath = checkConvergenceFastPath(state);
+  const fastPath = checkConvergenceFastPath(state, projectRoot);
   if (fastPath.shouldTerminate) return fastPath;
 
   // ---- 条件 2: max_cycles 超限 ----
@@ -78,28 +78,26 @@ export function shouldTerminate(projectRoot: string): TerminationResult {
  *
  * @param state - LoopState
  */
-function checkConvergenceFastPath(state: LoopState): TerminationResult {
+function checkConvergenceFastPath(
+  state: LoopState,
+  projectRoot: string
+): TerminationResult {
   const cr = state.progress.convergence_counter;
   const required = state.config.convergence_rounds;
   const hasActiveCritical =
     state.issues.active.p0.length > 0 ||
     state.issues.active.p1.length > 0;
   const vp = state.progress.verification_pass_count;
+  const verificationEvidence =
+    vp >= 1 &&
+    state.phase_contracts?.part_2_8?.completed === true &&
+    checkArtifactExists(projectRoot, "part_2_8");
 
-  if (cr >= required && !hasActiveCritical && vp >= 1) {
+  if (cr >= required && !hasActiveCritical && verificationEvidence) {
     return {
       shouldTerminate: true,
       reason: "convergence_fast_path",
       detail: `CR=${cr}/${required}, verification_pass=${vp}`,
-    };
-  }
-
-  // 标准收敛（CR 达标但无验证通过也视为收敛）
-  if (cr >= required && !hasActiveCritical) {
-    return {
-      shouldTerminate: true,
-      reason: "convergence_reached",
-      detail: `CR=${cr}/${required}, 无活跃严重问题`,
     };
   }
 
@@ -217,6 +215,9 @@ function checkP0Recurrence(state: LoopState): TerminationResult {
  */
 function checkBudgetExhausted(state: LoopState): TerminationResult {
   const b = state.progress.budget;
+  if (!b) {
+    return { shouldTerminate: false, reason: "conditions_not_met" };
+  }
   if (b.phase_budget_exhaustion_count >= 3) {
     return {
       shouldTerminate: true,
@@ -254,11 +255,14 @@ export function checkArtifactExists(
     part_1_1: "01-requirements.md",
     part_1_2: "02-direction.md",
     part_1_3: "03-solution.md",
-    part_2_1: "04-task-list.md",
+    part_2_1: "04-implementation-plan.md",
     part_2_2: "05b-implementation-diff.patch",
-    part_2_3: "06a-code-review.md",
+    part_2_3: "06-code-review.md",
     part_2_4: "06b-test-strategy.md",
-    part_2_5: "07a-test-plan.md",
+    part_2_5: "07-test-plan.md",
+    part_2_6: "08-test-results.json",
+    part_2_7: "09-issue-list.json",
+    part_2_8: "10-verification.md",
   };
   const file = artifactMap[phase];
   if (!file) return false;

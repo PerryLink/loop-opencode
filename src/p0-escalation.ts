@@ -11,7 +11,7 @@
  */
 
 import { readState, writeState } from "./state";
-import type { Issue, P0Signature, P0SignatureEntry, RecurrenceResult } from "./types";
+import type { Issue, P0SignatureEntry, RecurrenceResult } from "./types";
 import { computeSemanticSimilarity, buildP0Signature, extractIssueText } from "./semantic-similarity";
 
 /**

@@ -12,9 +12,9 @@
  * @module guard-post-hoc
  */
 
-import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import type { PluginDecision, ToolExecuteBeforeContext } from "../src/types";
+import { isShellTool, isWriteTool, normalizeToolName } from "../src/tool-names";
 
 /** 监控的 Git 危险模式 */
 const DANGEROUS_PATTERNS: Array<{ pattern: RegExp; label: string; severity: string }> = [
@@ -40,10 +40,15 @@ export function evaluate(
   projectRoot: string
 ): PluginDecision {
   const toolName = ctx.toolName || "";
+  const normalized = normalizeToolName(toolName);
   const command = extractCommand(ctx);
 
-  // 只审计 Bash / Write / Edit / EnterWorktree
-  if (!["Bash", "Write", "Edit", "EnterWorktree"].includes(toolName)) {
+  // 只审计 shell / 写入编辑 / worktree 类工具（大小写与下划线不敏感）
+  if (
+    !isShellTool(toolName) &&
+    !isWriteTool(toolName) &&
+    normalized !== "enterworktree"
+  ) {
     return { allow: true };
   }
 
@@ -55,7 +60,7 @@ export function evaluate(
   }
 
   // 检查是否写入 .git 目录或非计划路径
-  if (toolName === "Write" || toolName === "Edit") {
+  if (isWriteTool(toolName)) {
     const targetPath = extractPath(ctx);
     if (targetPath) {
       if (targetPath.includes(".git/") || targetPath.includes(".git\\")) {
@@ -72,7 +77,7 @@ export function evaluate(
  */
 function extractCommand(ctx: ToolExecuteBeforeContext): string {
   // 尝试从 tool input 中提取 command 字段
-  const input = (ctx as Record<string, unknown>).toolInput;
+  const input: unknown = ctx.toolInput;
   if (input && typeof input === "object" && "command" in input) {
     return String((input as Record<string, string>).command || "");
   }
@@ -83,7 +88,7 @@ function extractCommand(ctx: ToolExecuteBeforeContext): string {
  * 从上下文中提取目标路径
  */
 function extractPath(ctx: ToolExecuteBeforeContext): string {
-  const input = (ctx as Record<string, unknown>).toolInput;
+  const input: unknown = ctx.toolInput;
   if (input && typeof input === "object" && "file_path" in input) {
     return String((input as Record<string, string>).file_path || "");
   }

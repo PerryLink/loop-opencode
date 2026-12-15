@@ -15,7 +15,7 @@ import {
   PHASE_ENUM, PART1_PHASES, PART2_PHASES, TERMINAL_PHASES,
   PHASE_BUDGET_PRESETS, CAPABILITIES,
 } from "../src/types";
-import type { PhaseEnum, LoopState, Issue, RoutingEntry, PostHocFinding, LockFileContent } from "../src/types";
+import type { PhaseEnum, Issue } from "../src/types";
 
 let testDir: string;
 

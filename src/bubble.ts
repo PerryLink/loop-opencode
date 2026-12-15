@@ -14,7 +14,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { readState, writeState } from "./state";
-import type { BubbleCheckpoint, QualitySignals } from "./types";
+import type { BubbleCheckpoint } from "./types";
 
 /** 上下文使用率阈值——触发 checkpoint */
 const CHECKPOINT_THRESHOLD = 70;

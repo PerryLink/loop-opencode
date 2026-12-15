@@ -13,11 +13,9 @@
 import { describe, test, expect, beforeEach } from "bun:test";
 
 let mod: typeof import("../src/semantic-similarity");
-let typesMod: typeof import("../src/types");
 
 async function loadModules() {
   mod = await import("../src/semantic-similarity");
-  typesMod = await import("../src/types");
 }
 
 beforeEach(async () => {

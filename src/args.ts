@@ -5,6 +5,7 @@
  *
  * 用法示例：
  *   loop-opencode --safe "实现一个 CLI 天气查询工具"
+ *   loop-opencode --goal "实现一个 CLI 天气查询工具"
  *   loop-opencode --interactive "重构数据库访问层"
  *   loop-opencode --unsafe "快速原型——放心改"
  *   loop-opencode "默认标准模式启动"
@@ -53,6 +54,7 @@ loop-opencode —— 全自动闭环开发驱动器
 
 用法:
   loop-opencode [选项] [需求描述]
+  loop-opencode [选项] --goal "<需求描述>"
   loop-opencode --init [--force]
   loop-opencode --help
   loop-opencode --version
@@ -153,6 +155,18 @@ export function parseArgs(argv: string[] = Bun.argv): ParsedArgs {
         modeSet = true;
         break;
 
+      // ---- 目标描述（--goal <text> / --goal=<text>，与位置参数等价） ----
+      case "--goal": {
+        const next = args[i + 1];
+        if (next !== undefined && !next.startsWith("--")) {
+          positional.push(next);
+          i++;
+        } else {
+          console.error("[error] --goal 需要一个需求描述参数");
+        }
+        break;
+      }
+
       // ---- 初始化 ----
       case "--init":
         result.init = true;
@@ -223,6 +237,10 @@ export function parseArgs(argv: string[] = Bun.argv): ParsedArgs {
 
       // ---- 未知标志 → 收集为位置参数 ----
       default:
+        if (arg.startsWith("--goal=")) {
+          positional.push(arg.slice("--goal=".length));
+          break;
+        }
         if (arg.startsWith("-")) {
           console.warn(`[warn] 未知选项: ${arg}`);
         }

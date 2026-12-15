@@ -56,15 +56,10 @@ async function main(): Promise<void> {
   // --init 初始化（委托 src/init.ts 完整实现）
   if (parsed.init) {
     initProject(PROJECT_ROOT, parsed.force);
-    // --init 之后自动进入主循环
-    console.log(`[loop-opencode] 项目初始化完成，启动主循环...`);
-    const ctx = startLoop(PROJECT_ROOT);
-    if (ctx.running) {
-      console.log(`[loop-opencode] 主循环已启动 | phase=${ctx.state.progress.phase}`);
-      // 对于 --init 后的默认行为，先输出当前状态供 agent 使用
-      console.log(`[loop-opencode] 循环引擎就绪，执行默认主循环`);
-      runLoop(PROJECT_ROOT);
-    }
+    // 原型阶段不自动启动循环：避免在未接入 agent 时自动推进/宣告完成
+    console.log(`[loop-opencode] 项目初始化完成。`);
+    console.log(`[loop-opencode] 下一步: loop-opencode --goal "<你的需求>"`);
+    console.log(`[loop-opencode] 注意: 当前版本的主循环仅输出当前 phase 指令，尚未接入 OpenCode 会话。`);
     return;
   }
 
@@ -79,8 +74,8 @@ async function main(): Promise<void> {
     return;
   }
 
-  // 启动主循环
-  console.log(`[loop-opencode] 启动主循环`);
+  // 读取状态并输出当前 phase 指令（原型模式）
+  console.log(`[loop-opencode] 读取状态并输出当前 phase 指令`);
   console.log(`  模式:   ${parsed.mode}`);
   console.log(`  需求:   ${parsed.userRequest}`);
   console.log(`  TDD:    ${parsed.tdd ? "启用" : "未启用"}`);
@@ -88,12 +83,20 @@ async function main(): Promise<void> {
   console.log(`  项目根:   ${PROJECT_ROOT}`);
   console.log();
 
-  // 启动完整主循环——调用 loop.ts 引擎
-  const ctx = startLoop(PROJECT_ROOT);
-  if (ctx.running) {
-    runLoop(PROJECT_ROOT);
-  } else {
-    console.log(`[loop-opencode] 循环未启动——项目状态: ${ctx.state.termination.status}`);
+  // 启动主循环——调用 loop.ts 引擎（当前为原型：单次输出指令）
+  try {
+    const ctx = startLoop(PROJECT_ROOT);
+    if (ctx.running) {
+      runLoop(PROJECT_ROOT);
+    } else {
+      console.log(`[loop-opencode] 循环未启动——项目状态: ${ctx.state.termination.status}`);
+    }
+  } catch (err) {
+    console.error(
+      `[loop-opencode] 无法启动: ${(err as Error).message}\n` +
+        `  请先运行: loop-opencode --init`
+    );
+    process.exit(1);
   }
 }
 

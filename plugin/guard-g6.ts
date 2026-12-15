@@ -22,9 +22,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import type { PluginDecision, ToolExecuteBeforeContext } from "../src/types";
-
-/** 完成声明类工具名称集合——这些工具触发完成终止验证 */
-const COMPLETE_TOOLS = ["session.stop", "stop_session", "complete", "finish"];
+import { isCompleteTool } from "../src/tool-names";
 
 /** 必须完成的关键 phase 合约——任一未完成则拒绝终止 */
 const KEY_PHASES = ["part_2_7", "part_2_8"];
@@ -50,7 +48,7 @@ export function evaluate(
   projectRoot: string
 ): PluginDecision {
   // 仅检查 session.stop 或完成声明类工具
-  if (!COMPLETE_TOOLS.includes(ctx.toolName)) return { allow: true };
+  if (!isCompleteTool(ctx.toolName)) return { allow: true };
 
   const statePath = join(projectRoot, ".loop-opencode", "state.json");
   if (!existsSync(statePath)) {
