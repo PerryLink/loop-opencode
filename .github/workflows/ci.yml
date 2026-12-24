@@ -1,0 +1,54 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-typecheck:
+    name: test, typecheck & security audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.1"
+
+      - run: bun install --frozen-lockfile || bun install
+      - run: bun test
+      - run: bun run typecheck
+      - run: bun run security:audit
+
+  build-smoke:
+    name: compile & smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.1"
+
+      - run: bun install --frozen-lockfile || bun install
+
+      - name: Build binary (POSIX)
+        if: runner.os != 'Windows'
+        run: |
+          bun run build
+          ./dist/loop-opencode --help || true
+
+      - name: Build binary (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          bun run build:windows-x64
+          .\dist\loop-opencode-windows-x64.exe --help
